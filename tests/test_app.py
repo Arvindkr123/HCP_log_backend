@@ -139,3 +139,41 @@ def test_create_interaction_normalizes_string_followups():
 
     assert result["followUps"][0]["description"] == "next week"
     assert result["followUps"][0]["done"] is False
+
+
+def test_create_interaction_merges_new_samples_with_existing_ones():
+    from src.services.interaction_service import InteractionService
+    from src.utils.db import SessionLocal
+    from src.schemas import InteractionLogCreate
+
+    class FakeLLMService:
+        def generate_interaction_draft(self, payload):
+            return {
+                "samples": ["project1", "project2"],
+                "followUps": [],
+                "messages": [],
+            }
+
+    db = SessionLocal()
+    try:
+        service = InteractionService(db=db, llm_service=FakeLLMService())
+        payload = InteractionLogCreate(
+            hcpName="",
+            interactionType="",
+            date="",
+            time="",
+            attendees="",
+            topics="",
+            materials="",
+            outcomes="",
+            sentiment="",
+            samples=["Sample 1"],
+            followUps=[],
+            chatInput="add the sample likes project1 and project2",
+            messages=[],
+        )
+        result = service.create_interaction(payload)
+    finally:
+        db.close()
+
+    assert result["samples"] == ["Sample 1", "project1", "project2"]

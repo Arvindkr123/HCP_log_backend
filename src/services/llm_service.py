@@ -463,7 +463,7 @@ Rules:
             "messages": pick_list("messages"),
         }
 
-        if not normalized["messages"] and normalized["chatInput"]:
+        if not normalized["messages"] and normalized["chatInput"] and not getattr(payload, "messages", None):
             normalized["messages"] = [{"role": "user", "content": normalized["chatInput"]}]
 
         # Guarantee date/time are always in the exact format native HTML

@@ -71,10 +71,19 @@ class InteractionService:
                 materials=filled_values.get("materials") or payload.materials or "",
                 outcomes=filled_values.get("outcomes") or payload.outcomes or "",
                 sentiment=filled_values.get("sentiment") or payload.sentiment or "",
-                samples=self._normalize_list(filled_values.get("samples"), payload.samples),
-                followUps=self._normalize_followups(filled_values.get("followUps"), payload.followUps),
+                samples=self._merge_items(
+                    self._normalize_list(payload.samples, None),
+                    self._normalize_list(filled_values.get("samples"), None),
+                ),
+                followUps=self._merge_items(
+                    self._normalize_followups(payload.followUps, None),
+                    self._normalize_followups(filled_values.get("followUps"), None),
+                ),
                 chatInput=filled_values.get("chatInput") or payload.chatInput or "",
-                messages=self._normalize_messages(filled_values.get("messages"), payload.messages),
+                messages=self._prefer_existing_messages(
+                    self._normalize_messages(payload.messages, None),
+                    self._normalize_messages(filled_values.get("messages"), None),
+                ),
             )
 
         return payload
@@ -82,6 +91,39 @@ class InteractionService:
     def list_interactions(self) -> list[dict[str, Any]]:
         logs = self.db.query(InteractionsLogs).all()
         return [self.serialize_interaction_log(log) for log in logs]
+
+    @staticmethod
+    def _prefer_existing_messages(existing_messages: Any, new_messages: Any) -> list[dict[str, Any]]:
+        if existing_messages:
+            return existing_messages
+        return new_messages if isinstance(new_messages, list) else []
+
+    @staticmethod
+    def _merge_items(existing_items: Any, new_items: Any) -> list[Any]:
+        combined: list[Any] = []
+        seen: set[str] = set()
+
+        for item in [*(existing_items or []), *(new_items or [])]:
+            if isinstance(item, str):
+                value = item.strip()
+                if not value or value in seen:
+                    continue
+                seen.add(value)
+                combined.append(value)
+            elif isinstance(item, dict):
+                signature = json.dumps(item, sort_keys=True)
+                if signature in seen:
+                    continue
+                seen.add(signature)
+                combined.append(item)
+            else:
+                value = str(item)
+                if not value or value in seen:
+                    continue
+                seen.add(value)
+                combined.append(value)
+
+        return combined
 
     @staticmethod
     def _normalize_followups(llm_followups: Any, fallback_followups: Any) -> list[dict[str, Any]]:
